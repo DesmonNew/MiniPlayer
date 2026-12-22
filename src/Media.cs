@@ -89,7 +89,7 @@ internal sealed partial class ParityPlayer {
  long pendingPlayKey; bool pendingPlayState; DateTime pendingPlayUntil;
  readonly Dictionary<long,DateTime> firstAbsent=new Dictionary<long,DateTime>();
  DateTime lastVolumeRead;long volumeReadKey;
- bool polling, refreshAgain; int pendingPulse; DateTime lastSiteCheck; string siteRowKey;
+ bool polling, refreshAgain; int pendingPulse;
  sealed class WinEvent : IDisposable {
   readonly object source, token; readonly MethodInfo remove;
   internal WinEvent(object source,Type sourceType,string name,object owner,string method){
@@ -108,13 +108,10 @@ internal sealed partial class ParityPlayer {
  readonly Dictionary<long,Meta> mediaCache=new Dictionary<long,Meta>();
  sealed class Meta {internal GlobalSystemMediaTransportControlsSessionMediaProperties Value;internal DateTime ReadAt;}
  long pinned;int artEpoch,trackDirection=1; DateTime noAudioSince;
- string listKey, badgeSite;
+ string listKey;
  Marquee[] marquee;
  readonly Dictionary<string,ImageSource> icons=new Dictionary<string,ImageSource>(StringComparer.OrdinalIgnoreCase);
- readonly Dictionary<string,ImageSource> siteIcons=new Dictionary<string,ImageSource>();
- readonly Dictionary<string,DateTime> siteRetry=new Dictionary<string,DateTime>();
  static readonly Geometry triangle=Geometry.Parse("M 6,3 L 16,10 L 6,17 Z"),pause=Geometry.Parse("M 5,3 H 8 V 17 H 5 Z M 12,3 H 15 V 17 H 12 Z");
- static readonly Dictionary<string,string> urls=new Dictionary<string,string>{{"zvuk.com","https://zvuk.com/favicon.ico"},{"music.yandex.ru","https://music.yandex.ru/favicon.ico"},{"open.spotify.com","https://open.spotify.com/favicon.ico"},{"youtube.com","https://www.youtube.com/favicon.ico"},{"music.youtube.com","https://music.youtube.com/favicon.ico"},{"soundcloud.com","https://soundcloud.com/favicon.ico"}};
  internal void ReopenSettings(){ShowSettings();}
  static long Id(Session s){if(s==null)return 0;IntPtr p=Marshal.GetIUnknownForObject(s);try{return p.ToInt64();}finally{Marshal.Release(p);}}
  static string Browser(string id) {
@@ -315,8 +312,7 @@ internal sealed partial class ParityPlayer {
  }
  void DisplayHeader(AudioRow row){
   CoverArt(row);
-  var identity=row==null?"":row.Key+"|"+row.Title+"|"+row.Artist+"|"+row.Subtitle;
-  if(identity!=siteRowKey||(DateTime.UtcNow-lastSiteCheck).TotalSeconds>=3){siteRowKey=identity;lastSiteCheck=DateTime.UtcNow;SetBadge(row);}
+  Badge(row==null?null:row.AppIcon);
  }
  void WriteVolume(double level){var row=selected;if(row!=null)MusicSessionVolume.Write(VolumeId(row.Source),(float)level);}
  async Task Command(int action,double value){
@@ -491,57 +487,18 @@ internal sealed partial class ParityPlayer {
   layer.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(alpha,final,TimeSpan.FromMilliseconds(ms)){FillBehavior=FillBehavior.Stop});
  }
  ImageSource AppIcon(string id){
-  ImageSource image;if(icons.TryGetValue(id,out image))return image;
-  try{if(id.Contains("!")){var b=MediaAppIcon.Icon(id);if(b!=IntPtr.Zero)try{image=Imaging.CreateBitmapSourceFromHBitmap(b,IntPtr.Zero,Int32Rect.Empty,BitmapSizeOptions.FromWidthAndHeight(19,19));image.Freeze();}finally{MediaAppIcon.DeleteObject(b);}}}catch{}
+  string browser=Browser(id);string iconKey=browser==null?id:"browser:"+browser;
+  ImageSource image;if(icons.TryGetValue(iconKey,out image))return image;
+  try{if(browser==null&&id.Contains("!")){var b=MediaAppIcon.Icon(id);if(b!=IntPtr.Zero)try{image=Imaging.CreateBitmapSourceFromHBitmap(b,IntPtr.Zero,Int32Rect.Empty,BitmapSizeOptions.FromWidthAndHeight(19,19));image.Freeze();}finally{MediaAppIcon.DeleteObject(b);}}}catch{}
   if(image==null){
    string name=ProcessName(id);
    if(name!=null)foreach(var p in Process.GetProcessesByName(name)){using(p)try{
     var file=p.MainModule.FileName;using(var icon=System.Drawing.Icon.ExtractAssociatedIcon(file)){if(icon==null)continue;image=Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,BitmapSizeOptions.FromWidthAndHeight(19,19));image.Freeze();break;}
    }catch{}}
   }
-  if(image!=null)icons[id]=image;return image;
+  if(image!=null)icons[iconKey]=image;return image;
  }
- static string CanonicalSite(string hint) {
-  string host=(hint??"").Trim().ToLowerInvariant();Uri uri;
-  if(host.StartsWith("https://")||host.StartsWith("http://")){if(!Uri.TryCreate(host,UriKind.Absolute,out uri))return null;host=uri.DnsSafeHost;}
-  if(host.StartsWith("www."))host=host.Substring(4);
-  if(Regex.IsMatch(host,@"^music\.yandex\.(ru|com|kz|by)$"))host="music.yandex.ru";
-  return urls.ContainsKey(host)?host:null;
- }
- static string BrowserSite(AudioRow row) {
-  if(row==null)return null;string browser=Browser(row.Source);if(browser==null)return null;
-  var hits=new[]{CanonicalSite(row.Subtitle),CanonicalSite(row.Artist)}.Where(x=>x!=null).Distinct().ToArray();
-  if(hits.Length!=0)return hits.Length==1?hits[0]:null;
-  if(row.Title.Length<4||row.Artist.Length<2)return null;var found=new HashSet<string>();
-  foreach(var proc in Process.GetProcessesByName(browser))using(proc)try{
-   var t=proc.MainWindowTitle;
-   if(t.IndexOf(row.Title,StringComparison.OrdinalIgnoreCase)<0||t.IndexOf(row.Artist,StringComparison.OrdinalIgnoreCase)<0)continue;
-   if(Regex.IsMatch(t,@"\s[|\-–—]\s(?:Звук|Zvuk)(?:\s|$)",RegexOptions.IgnoreCase))found.Add("zvuk.com");
-   if(Regex.IsMatch(t,@"\s[|\-–—]\sЯндекс[ .]Музыка(?:\s|$)",RegexOptions.IgnoreCase))found.Add("music.yandex.ru");
-   if(Regex.IsMatch(t,@"\s[|\-–—]\sSpotify(?:\s|$)",RegexOptions.IgnoreCase))found.Add("open.spotify.com");
-   if(Regex.IsMatch(t,@"\s[|\-–—]\sYouTube Music(?:\s|$)",RegexOptions.IgnoreCase))found.Add("music.youtube.com");
-   else if(Regex.IsMatch(t,@"\s[|\-–—]\sYouTube(?:\s[|\-–—]|\s*$)",RegexOptions.IgnoreCase))found.Add("youtube.com");
-   if(Regex.IsMatch(t,@"\s[|\-–—]\sSoundCloud(?:\s|$)",RegexOptions.IgnoreCase))found.Add("soundcloud.com");
-  }catch{}
-  return found.Count==1?found.First():null;
- }
- async void SetBadge(AudioRow row){
-  string key=siteRowKey;Badge(row==null?null:row.AppIcon);
-  string site=row!=null&&Browser(row.Source)!=null?await Task.Run(()=>BrowserSite(row)):null;
-  if(siteRowKey!=key)return;badgeSite=site;ImageSource image=row==null?null:row.AppIcon;
-  if(site!=null){ImageSource known;if(siteIcons.TryGetValue(site,out known))image=known;}
-  Badge(image);
-  if(check||site==null||siteIcons.ContainsKey(site))return;
-  DateTime next;if(siteRetry.TryGetValue(site,out next)&&next>DateTime.UtcNow)return;
-  siteRetry[site]=DateTime.UtcNow.AddSeconds(40);
-  try{
-   byte[] content=await MediaAppIcon.DownloadFavicon(urls[site]);if(content==null)return;
-   using(var src=new MemoryStream(content)){
-    var b=Decode(src,24);siteIcons[site]=b;if(badgeSite==site)Badge(b);
-   }
-  }catch{}
- }
- void Badge(ImageSource image){coverApp.Source=sideApp.Source=image;coverApp.Visibility=sideApp.Visibility=image==null?Visibility.Collapsed:Visibility.Visible;}
+ void Badge(ImageSource image){if(coverApp.Source!=image)coverApp.Source=image;if(sideApp.Source!=image)sideApp.Source=image;coverApp.Visibility=sideApp.Visibility=image==null?Visibility.Collapsed:Visibility.Visible;}
  static ScrollViewer Scroller(DependencyObject node){
   var hit=node as ScrollViewer;if(hit!=null)return hit;
   if(node==null)return null;

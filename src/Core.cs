@@ -580,7 +580,11 @@ if(artAttempts!=1||shownArtKey==currentTrackKey||artNextTry<=DateTime.UtcNow||Co
   if(!MusicDockNative.HigherTaskbarBand(6,1,true)||MusicDockNative.HigherTaskbarBand(1,1,true)||MusicDockNative.HigherTaskbarBand(0,1,true))throw new InvalidOperationException("Taskbar band gate");
   double moved=GlideEscape(0,-51,16),back=GlideEscape(moved,0,16);
   if(moved>=0||moved<=-51||back<=moved||back>=0)throw new InvalidOperationException("Taskbar escape was not animated");
-  return "SYSTEM_TASKBAR_ESCAPE_OK\nTRANSPORT_CLICK_VS_DRAG_OK\nEXPANDED_DRAG_COLLAPSE_OK\nSEEK_STALE_POSITION_AND_ACK_OK\nSEEK_EDGE_ZERO_OK\nYANDEX_SOURCE_HANDOFF_OK\nAPP_SOURCE_HANDOFF_OK\nDOCK_ANCHOR_STABLE_OK\nBROWSER_SOURCE_HANDOFF_OK\nTRACK_CROSSFADE_OK\nTEMPORARY_SESSION_GAP_LAYOUT_OK\nCOVER_RETRY_ARMED_OK\nDRAG_FRAME_STEP_OK\nTITLE_WITHOUT_COVER_OK\nORIGINAL_WPF_XAML_OK\nDOCK_GEOMETRY_OK\nSETTINGS_AND_PALETTE_XAML_OK\nSOURCE_SELECTION_OK\nGAUSSIAN_BACKDROP_OK\n";
+  var testIcon=new DrawingImage(new GeometryDrawing(Brushes.White,null,Geometry.Parse("M0,0 L2,0 L2,2 Z")));
+  DisplayHeader(new AudioRow{Key=999,Title="Browser track",Artist="music.yandex.ru",Source="MSEdge",AppIcon=testIcon});
+  if(coverApp.Source!=testIcon||sideApp.Source!=testIcon)throw new InvalidOperationException("Browser icon was replaced by a site icon");
+  Badge(null);if(coverApp.Source!=null||sideApp.Source!=null)throw new InvalidOperationException("Stale source icon");
+  return "BROWSER_APP_ICON_ONLY_OK\nSYSTEM_TASKBAR_ESCAPE_OK\nTRANSPORT_CLICK_VS_DRAG_OK\nEXPANDED_DRAG_COLLAPSE_OK\nSEEK_STALE_POSITION_AND_ACK_OK\nSEEK_EDGE_ZERO_OK\nYANDEX_SOURCE_HANDOFF_OK\nAPP_SOURCE_HANDOFF_OK\nDOCK_ANCHOR_STABLE_OK\nBROWSER_SOURCE_HANDOFF_OK\nTRACK_CROSSFADE_OK\nTEMPORARY_SESSION_GAP_LAYOUT_OK\nCOVER_RETRY_ARMED_OK\nDRAG_FRAME_STEP_OK\nTITLE_WITHOUT_COVER_OK\nORIGINAL_WPF_XAML_OK\nDOCK_GEOMETRY_OK\nSETTINGS_AND_PALETTE_XAML_OK\nSOURCE_SELECTION_OK\nGAUSSIAN_BACKDROP_OK\n";
  }
 }
 }
